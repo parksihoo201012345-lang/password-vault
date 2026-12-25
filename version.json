@@ -1,7 +1,7 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "updated": "2026-12-25",
-  "notes": "Windows_실행.bat 한글/줄바꿈 파싱 오류 수정 (순수 영문 + CRLF)",
+  "notes": "기본 카테고리 제거(전체 + 직접 추가만 표시), 모든 카테고리 자유 삭제/이름 변경 지원",
   "files": [
     "index.html",
     "styles.css",

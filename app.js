@@ -14,8 +14,8 @@
   var IV_BYTES = 12;                            // 저장할 때마다 랜덤 IV 12바이트
   var CIPHER_NAME = 'AES-GCM-256';
   var AAD_TEXT = 'my-password-vault:v1';
-  var DEFAULT_CATEGORIES = ['블로그', 'AI', '학교', '쇼핑', '기타'];
-  var FALLBACK_CATEGORY = '기타';
+  var DEFAULT_CATEGORIES = [];
+  var FALLBACK_CATEGORY = '';
   var MAX_CATEGORY_LENGTH = 16;
   var MAX_CATEGORIES = 24;
   var AUTO_LOCK_CHOICES = [1, 5, 10, 0];        // 0 = 끄기
@@ -219,7 +219,7 @@
      카테고리 · 항목 정리 (복호화된 payload 검증)
      ========================================================= */
   function sanitizeCategories(raw) {
-    if (!Array.isArray(raw) || raw.length === 0) return DEFAULT_CATEGORIES.slice();
+    if (!Array.isArray(raw)) return DEFAULT_CATEGORIES.slice();
     var out = [];
     raw.forEach(function (c) {
       var name = typeof c === 'string' ? c.trim() : '';
@@ -228,9 +228,7 @@
       if (out.indexOf(name) !== -1) return;
       out.push(name);
     });
-    out = out.filter(function (c) { return c !== FALLBACK_CATEGORY; });
-    if (out.length > MAX_CATEGORIES - 1) out = out.slice(0, MAX_CATEGORIES - 1);
-    out.push(FALLBACK_CATEGORY);
+    if (out.length > MAX_CATEGORIES) out = out.slice(0, MAX_CATEGORIES);
     return out;
   }
 
@@ -696,7 +694,7 @@
   }
 
   function categoryColorClass(name) {
-    if (name === FALLBACK_CATEGORY) return 'cat-4';
+    if (!name) return 'cat-4';
     var i = state.categories.indexOf(name);
     if (i < 0) i = 0;
     return 'cat-' + (i % 4);
@@ -740,14 +738,14 @@
   }
 
   function buildCard(e) {
-    var cat = state.categories.indexOf(e.category) !== -1 ? e.category : FALLBACK_CATEGORY;
+    var cat = state.categories.indexOf(e.category) !== -1 ? e.category : '';
     var card = el('article', { class: 'card', dataset: { id: e.id } });
 
     // 상단: 서비스 이름 + 카테고리 배지
     var head = el('div', { class: 'card-head' });
     var titleWrap = el('div', { class: 'card-title-wrap' });
     titleWrap.appendChild(el('h3', { class: 'card-title', text: e.name }));
-    titleWrap.appendChild(el('span', { class: 'badge ' + categoryColorClass(cat), text: cat }));
+    if (cat) titleWrap.appendChild(el('span', { class: 'badge ' + categoryColorClass(cat), text: cat }));
     head.appendChild(titleWrap);
     card.appendChild(head);
 
@@ -873,10 +871,11 @@
   function fillCategorySelect(selected) {
     var sel = $('f-category');
     sel.textContent = '';
+    sel.appendChild(el('option', { value: '', text: '선택 안 함 (미분류)' }));
     state.categories.forEach(function (cat) {
       sel.appendChild(el('option', { value: cat, text: cat }));
     });
-    sel.value = state.categories.indexOf(selected) !== -1 ? selected : FALLBACK_CATEGORY;
+    sel.value = state.categories.indexOf(selected) !== -1 ? selected : '';
   }
 
   function resetEntryForm() {
@@ -1039,9 +1038,17 @@
   function renderCategoryList() {
     var wrap = $('cat-list');
     wrap.textContent = '';
+    if (state.categories.length === 0) {
+      wrap.appendChild(el('p', {
+        class: 'hint',
+        text: '아직 만든 카테고리가 없어요. 위 입력창에서 직접 추가해 보세요.',
+        style: 'padding:12px 4px;margin:0;text-align:center;'
+      }));
+      return;
+    }
     state.categories.forEach(function (cat) {
       var row = el('div', { class: 'cat-item', dataset: { cat: cat } });
-      if (editingCategory === cat && cat !== FALLBACK_CATEGORY) {
+      if (editingCategory === cat) {
         row.appendChild(el('input', {
           class: 'input cat-rename-input',
           type: 'text',
@@ -1054,12 +1061,8 @@
       } else {
         row.appendChild(el('span', { class: 'cat-item-name', text: cat }));
         row.appendChild(el('span', { class: 'cat-item-count', text: categoryCount(cat) + '개' }));
-        if (cat === FALLBACK_CATEGORY) {
-          row.appendChild(el('span', { class: 'cat-item-lock', text: '기본' }));
-        } else {
-          row.appendChild(el('button', { class: 'btn-mini', type: 'button', text: '✏️ 이름 변경', dataset: { catAct: 'rename' } }));
-          row.appendChild(el('button', { class: 'btn-mini danger', type: 'button', text: '🗑️ 삭제', dataset: { catAct: 'delete' } }));
-        }
+        row.appendChild(el('button', { class: 'btn-mini', type: 'button', text: '✏️ 이름 변경', dataset: { catAct: 'rename' } }));
+        row.appendChild(el('button', { class: 'btn-mini danger', type: 'button', text: '🗑️ 삭제', dataset: { catAct: 'delete' } }));
       }
       wrap.appendChild(row);
     });
@@ -1093,7 +1096,7 @@
     }
     var prevCats = state.categories;
     var next = prevCats.slice();
-    next.splice(next.length - 1, 0, res.name); // ‘기타’ 바로 앞에 추가
+    next.push(res.name);
     state.categories = next;
     saveVault().then(function () {
       clearFieldError($('cat-new-err'));
@@ -1109,7 +1112,7 @@
   }
 
   function renameCategory(oldName, newName) {
-    if (oldName === FALLBACK_CATEGORY) return;
+    if (!oldName) return;
     var res = validateCategoryName(newName, oldName);
     if (res.error) {
       toast(res.error, 'error');
@@ -1144,11 +1147,13 @@
   }
 
   function deleteCategory(name) {
-    if (name === FALLBACK_CATEGORY) return;
+    if (!name) return;
     var count = categoryCount(name);
     askConfirm({
       title: '카테고리를 삭제할까요?',
-      message: '‘' + name + '’ 카테고리를 삭제하면 이 카테고리의 항목 ' + count + '개가 사라지지 않고 ‘기타’로 옮겨져요.',
+      message: count
+        ? '‘' + name + '’ 카테고리를 삭제하면 이 카테고리의 항목 ' + count + '개가 사라지지 않고 미분류로 옮겨져요.'
+        : '‘' + name + '’ 카테고리를 삭제할까요?',
       confirmText: '삭제',
       cancelText: '취소',
       danger: true
@@ -1158,12 +1163,12 @@
       var snapCats = state.categories.slice();
       var snapFilter = state.category;
       state.categories = state.categories.filter(function (c) { return c !== name; });
-      state.entries.forEach(function (e) { if (e.category === name) e.category = FALLBACK_CATEGORY; });
-      if (state.category === name) state.category = FALLBACK_CATEGORY;
+      state.entries.forEach(function (e) { if (e.category === name) e.category = ''; });
+      if (state.category === name) state.category = '전체';
       saveVault().then(function () {
         renderAll();
         renderCategoryList();
-        toast(count ? '‘' + name + '’ 삭제 · 항목 ' + count + '개를 ‘기타’로 옮겼어요' : '‘' + name + '’ 카테고리를 삭제했어요');
+        toast(count ? '‘' + name + '’ 삭제 · 항목 ' + count + '개를 미분류로 옮겼어요' : '‘' + name + '’ 카테고리를 삭제했어요');
       }, function () {
         state.entries = JSON.parse(snapEntries);
         state.categories = snapCats;
