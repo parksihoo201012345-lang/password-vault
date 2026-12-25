@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "updated": "2026-12-25",
-  "notes": "초기 v1.0 릴리스 (커스텀 카테고리·사이트 바로 열기·로컬 파일 암호화 저장)",
+  "notes": "Windows_실행.bat 한글/줄바꿈 파싱 오류 수정 (순수 영문 + CRLF)",
   "files": [
     "index.html",
     "styles.css",
