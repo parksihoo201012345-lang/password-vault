@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "updated": "2026-12-25",
+  "notes": "초기 v1.0 릴리스 (커스텀 카테고리·사이트 바로 열기·로컬 파일 암호화 저장)",
+  "files": [
+    "index.html",
+    "styles.css",
+    "app.js",
+    "server.py",
+    "version.json",
+    "README.md",
+    "Windows_실행.bat",
+    "Mac_실행.command"
+  ]
+}

@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>🔐 내 비밀번호 저장소</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236d8bff'/%3E%3Ctext x='32' y='45' font-size='34' text-anchor='middle'%3E%F0%9F%94%90%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============ 업데이트 배너 (새 버전이 있을 때만 보임) ============ -->
+<div class="update-banner hidden" id="update-banner" role="status">
+  <button class="update-banner-btn" id="update-banner-btn" type="button">🆕 새 버전 있어요 · 업데이트하기</button>
+  <button class="update-banner-close" id="update-banner-close" type="button" aria-label="배너 닫기" title="배너 닫기">✕</button>
+</div>
+
+<!-- ============ 1) 처음 실행 — 마스터 비밀번호 설정 ============ -->
+<section id="screen-setup" class="screen auth-screen hidden">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo" aria-hidden="true">🔐</div>
+      <h1 class="auth-title">내 비밀번호 저장소</h1>
+      <p class="auth-sub">노트북 안에서만 열리는 나만의 아이디·비밀번호 금고예요.<br>먼저 마스터 비밀번호를 만들어 주세요.</p>
+
+      <form id="setup-form" novalidate autocomplete="off">
+        <div class="form-row">
+          <label class="label" for="setup-pw">마스터 비밀번호</label>
+          <div class="pw-wrap">
+            <input class="input" id="setup-pw" type="password" placeholder="8자 이상" maxlength="200" autocomplete="new-password" spellcheck="false">
+            <button class="icon-btn" id="setup-eye" type="button" aria-label="비밀번호 보기" title="비밀번호 보기">👁</button>
+          </div>
+          <div class="strength" id="setup-strength" data-level="0" aria-live="polite">
+            <div class="strength-bar"><span></span><span></span><span></span><span></span></div>
+            <div class="strength-text">비밀번호 강도: —</div>
+          </div>
+          <div class="field-error hidden" id="setup-pw-err"></div>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="setup-pw2">한 번 더 입력</label>
+          <input class="input" id="setup-pw2" type="password" placeholder="위와 똑같이 한 번 더" maxlength="200" autocomplete="new-password" spellcheck="false">
+          <div class="field-error hidden" id="setup-pw2-err"></div>
+        </div>
+
+        <div class="alert error hidden" id="setup-error"></div>
+        <button class="btn btn-primary btn-block" id="btn-create" type="submit">저장소 만들기</button>
+      </form>
+
+      <div class="divider"><span>또는</span></div>
+      <button class="btn btn-ghost btn-block" id="btn-setup-import" type="button">📂 이미 받아 둔 백업 파일이 있어요 — 불러오기</button>
+
+      <div class="notice">⚠️ 마스터 비밀번호를 잊어버리면 복구할 수 없어요. 주기적으로 암호화 백업 파일을 받아 두세요.</div>
+      <p class="auth-foot">🔒 모든 내용은 이 브라우저 안에서 AES-256으로 암호화되고, 이 컴퓨터의 파일(<b>data/vault.enc.json</b>)에 암호문 그대로 저장돼요. 마스터 비밀번호는 어디에도 저장되지 않아요.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2) 잠금 해제 화면 ============ -->
+<section id="screen-unlock" class="screen auth-screen hidden">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo" aria-hidden="true">🔐</div>
+      <h1 class="auth-title">🔐 내 비밀번호 저장소</h1>
+      <p class="auth-sub">마스터 비밀번호를 입력하면 저장소가 열려요.</p>
+
+      <form id="unlock-form" novalidate autocomplete="off">
+        <div class="form-row">
+          <label class="label" for="unlock-pw">마스터 비밀번호</label>
+          <div class="pw-wrap">
+            <input class="input" id="unlock-pw" type="password" placeholder="마스터 비밀번호" maxlength="200" autocomplete="current-password" spellcheck="false">
+            <button class="icon-btn" id="unlock-eye" type="button" aria-label="비밀번호 보기" title="비밀번호 보기">👁</button>
+          </div>
+        </div>
+        <div class="alert hidden" id="unlock-msg" role="status"></div>
+        <button class="btn btn-primary btn-block" id="btn-unlock" type="submit">열기</button>
+      </form>
+
+      <div class="notice">⚠️ 마스터 비밀번호를 잊어버리면 복구할 수 없어요. 주기적으로 암호화 백업 파일을 받아 두세요.</div>
+
+      <div class="auth-links">
+        <button class="link-btn" id="btn-unlock-import" type="button">📂 백업 파일로 열기</button>
+        <span class="link-sep">·</span>
+        <button class="link-btn danger" id="btn-unlock-reset" type="button">전체 초기화</button>
+      </div>
+      <p class="auth-foot">🔒 이 저장소는 이 컴퓨터에서만 열려요. 입력한 내용은 인터넷으로 전송되지 않아요.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3) 메인 화면 (잠금 해제 후) ============ -->
+<section id="screen-main" class="screen hidden">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1 class="brand-title">🔐 내 비밀번호 저장소</h1>
+      </div>
+      <div class="topbar-actions">
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input class="input search-input" id="search-input" type="search" placeholder="서비스·아이디·메모·카테고리·URL 검색" maxlength="100" aria-label="검색">
+        </div>
+        <button class="btn btn-primary" id="btn-add" type="button">+ 추가</button>
+        <button class="btn btn-ghost" id="btn-update" type="button" title="새 버전 확인 · 원클릭 업데이트">🔄 업데이트</button>
+        <button class="btn btn-ghost" id="btn-settings" type="button" title="백업 · 설정">⚙️ 설정</button>
+        <button class="btn btn-ghost" id="btn-lock" type="button" title="잠금">🔒 잠금</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="content">
+    <div class="chips" id="chips" role="tablist" aria-label="카테고리"></div>
+    <div class="entry-grid" id="entry-list"></div>
+  </main>
+</section>
+
+<!-- ============ 계정 추가 / 수정 모달 ============ -->
+<div class="modal-backdrop hidden" id="modal-entry" role="dialog" aria-modal="true" aria-labelledby="entry-modal-title">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 class="modal-title" id="entry-modal-title">➕ 계정 추가</h2>
+      <button class="icon-btn modal-close" id="btn-entry-close" type="button" aria-label="닫기">✕</button>
+    </div>
+    <form id="entry-form" novalidate autocomplete="off">
+      <div class="form-row">
+        <label class="label" for="f-name">서비스 이름 <span class="req">*</span></label>
+        <input class="input" id="f-name" type="text" placeholder="예: 네이버 블로그" maxlength="80" autocomplete="off">
+        <div class="field-error hidden" id="f-name-err"></div>
+      </div>
+
+      <div class="form-row">
+        <label class="label" for="f-category">카테고리</label>
+        <select class="input" id="f-category"></select>
+      </div>
+
+      <div class="form-row">
+        <label class="label" for="f-username">아이디 / 이메일</label>
+        <input class="input" id="f-username" type="text" placeholder="예: myid@example.com" maxlength="120" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="form-row">
+        <label class="label" for="f-password">비밀번호</label>
+        <div class="pw-wrap">
+          <input class="input" id="f-password" type="password" placeholder="비밀번호" maxlength="200" autocomplete="new-password" spellcheck="false">
+          <button class="icon-btn" id="f-pw-eye" type="button" aria-label="비밀번호 보기" title="비밀번호 보기">👁</button>
+          <button class="btn btn-ghost btn-small" id="f-pw-gen" type="button" title="강력한 비밀번호 자동 생성">🎲 자동 생성</button>
+        </div>
+        <div class="field-error hidden" id="f-pw-err"></div>
+
+        <div class="generator hidden" id="pw-generator">
+          <div class="gen-head">
+            <span class="gen-title">🎲 비밀번호 자동 생성기</span>
+            <span class="gen-length-label" id="gen-length-label">16자</span>
+          </div>
+          <input class="slider" id="gen-length" type="range" min="8" max="32" step="1" value="16" aria-label="비밀번호 길이">
+          <div class="gen-toggles">
+            <label class="gen-toggle"><input type="checkbox" id="gen-upper" checked><span>대문자 A-Z</span></label>
+            <label class="gen-toggle"><input type="checkbox" id="gen-lower" checked><span>소문자 a-z</span></label>
+            <label class="gen-toggle"><input type="checkbox" id="gen-digits" checked><span>숫자 0-9</span></label>
+            <label class="gen-toggle"><input type="checkbox" id="gen-symbols" checked><span>특수문자 !@#$</span></label>
+          </div>
+          <div class="gen-foot">
+            <button class="btn btn-ghost btn-small" id="btn-gen-again" type="button">🔄 다시 생성</button>
+            <span class="gen-hint">바꾸는 즉시 위 비밀번호 칸에 들어가요</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <label class="label" for="f-url">사이트 URL (선택)</label>
+        <input class="input" id="f-url" type="text" placeholder="naver.com 또는 https://naver.com" maxlength="500" autocomplete="off" spellcheck="false">
+        <p class="hint">주소만 넣어도 <b>https://</b>가 자동으로 붙어요. 카드의 <b>사이트 열기 ↗</b> 버튼으로 바로 이동해요.</p>
+        <div class="field-error hidden" id="f-url-err"></div>
+      </div>
+
+      <div class="form-row">
+        <label class="label" for="f-memo">메모 (선택)</label>
+        <textarea class="input textarea" id="f-memo" rows="3" placeholder="예: 가입할 때 쓴 이메일, 보안 질문 답, 요금제 등" maxlength="1000"></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="btn-entry-cancel" type="button">취소</button>
+        <button class="btn btn-primary" id="btn-entry-save" type="submit">저장하기</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ 백업 / 설정 모달 ============ -->
+<div class="modal-backdrop hidden" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="modal modal-wide">
+    <div class="modal-head">
+      <h2 class="modal-title" id="settings-title">⚙️ 백업 · 설정</h2>
+      <button class="icon-btn modal-close" id="btn-settings-close" type="button" aria-label="닫기">✕</button>
+    </div>
+    <p class="settings-stats" id="settings-stats">잠금 해제됨</p>
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <h3>💾 암호화 백업 받기</h3>
+        <p>지금 저장된 내용을 암호화된 그대로 <b>.vault.json</b> 파일로 내려받아요. 이 파일은 마스터 비밀번호 없이는 열 수 없어서 안전해요.</p>
+      </div>
+      <button class="btn btn-ghost" id="btn-export" type="button">💾 다운로드</button>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <h3>📂 백업 불러오기</h3>
+        <p>받아 둔 백업 파일로 지금 저장소를 덮어써요. 예전 단일 파일 저장소에서 받은 백업(.vault.json)도 그대로 불러올 수 있어요.</p>
+      </div>
+      <button class="btn btn-ghost" id="btn-import" type="button">📂 불러오기</button>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <h3>🔑 마스터 비밀번호 변경</h3>
+        <p>현재 비밀번호를 확인한 뒤, 새 비밀번호로 모든 내용을 다시 암호화해요.</p>
+      </div>
+      <button class="btn btn-ghost" id="btn-change-pw" type="button">🔑 변경</button>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <h3>⏱️ 자동 잠금</h3>
+        <p>아무것도 안 하고 이만큼 지나면 자동으로 잠겨요. (기본 5분)</p>
+      </div>
+      <div class="segmented" id="autolock-group" role="group" aria-label="자동 잠금 시간">
+        <button type="button" data-minutes="1">1분</button>
+        <button type="button" data-minutes="5">5분</button>
+        <button type="button" data-minutes="10">10분</button>
+        <button type="button" data-minutes="0">끄기</button>
+      </div>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-text">
+        <h3>🔄 업데이트</h3>
+        <p id="settings-version">현재 v1.0.0 · GitHub의 새 버전을 확인하고 한 번에 적용해요.</p>
+      </div>
+      <button class="btn btn-ghost" id="btn-settings-update" type="button">🔄 확인</button>
+    </div>
+
+    <div class="setting-item setting-note">
+      <p>📋 복사한 아이디·비밀번호는 <b>30초 뒤 클립보드에서 자동으로 지우려고</b> 해요. 브라우저가 허용하지 않으면 조용히 넘어가고, 그때는 클립보드에 남아 있을 수 있어요.</p>
+    </div>
+    <div class="setting-item setting-note">
+      <p>🗄️ 저장 위치: 이 폴더의 <b>data/vault.enc.json</b> — 암호문만 들어 있어요. 브라우저 캐시를 지워도 남고, 업데이트해도 덮어쓰지 않아요.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 마스터 비밀번호 변경 모달 ============ -->
+<div class="modal-backdrop hidden" id="modal-changepw" role="dialog" aria-modal="true" aria-labelledby="changepw-title">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 class="modal-title" id="changepw-title">🔑 마스터 비밀번호 변경</h2>
+      <button class="icon-btn modal-close" id="btn-cp-close" type="button" aria-label="닫기">✕</button>
+    </div>
+    <form id="changepw-form" novalidate autocomplete="off">
+      <div class="form-row">
+        <label class="label" for="cp-current">현재 마스터 비밀번호</label>
+        <input class="input" id="cp-current" type="password" maxlength="200" autocomplete="current-password" spellcheck="false">
+        <div class="field-error hidden" id="cp-current-err"></div>
+      </div>
+      <div class="form-row">
+        <label class="label" for="cp-new">새 마스터 비밀번호</label>
+        <input class="input" id="cp-new" type="password" placeholder="8자 이상" maxlength="200" autocomplete="new-password" spellcheck="false">
+        <div class="strength" id="cp-new-strength" data-level="0">
+          <div class="strength-bar"><span></span><span></span><span></span><span></span></div>
+          <div class="strength-text">비밀번호 강도: —</div>
+        </div>
+        <div class="field-error hidden" id="cp-new-err"></div>
+      </div>
+      <div class="form-row">
+        <label class="label" for="cp-new2">새 마스터 비밀번호 한 번 더</label>
+        <input class="input" id="cp-new2" type="password" maxlength="200" autocomplete="new-password" spellcheck="false">
+        <div class="field-error hidden" id="cp-new2-err"></div>
+      </div>
+      <div class="alert error hidden" id="cp-general-err"></div>
+      <p class="hint">바꾸고 나면 모든 계정과 카테고리가 새 비밀번호로 다시 암호화돼요. 예전에 받아 둔 백업 파일은 그때의 비밀번호로 열려요.</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="btn-cp-cancel" type="button">취소</button>
+        <button class="btn btn-primary" id="btn-cp-save" type="submit">변경하기</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ 카테고리 관리 모달 ============ -->
+<div class="modal-backdrop hidden" id="modal-category" role="dialog" aria-modal="true" aria-labelledby="category-title">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 class="modal-title" id="category-title">🗂️ 카테고리 관리</h2>
+      <button class="icon-btn modal-close" id="btn-cat-close" type="button" aria-label="닫기">✕</button>
+    </div>
+    <form id="cat-add-form" novalidate autocomplete="off">
+      <label class="label" for="cat-new">새 카테고리 추가</label>
+      <div class="cat-add-row">
+        <input class="input" id="cat-new" type="text" placeholder="예: 게임, 인스타, 은행" maxlength="16" autocomplete="off">
+        <button class="btn btn-primary" id="btn-cat-add" type="submit">+ 추가</button>
+      </div>
+      <div class="field-error hidden" id="cat-new-err"></div>
+    </form>
+    <p class="hint">이름 변경·삭제는 아래 목록에서 할 수 있어요. 카테고리를 삭제해도 항목은 사라지지 않고 <b>‘기타’</b>로 옮겨져요. (‘기타’는 기본 카테고리라 이름을 바꾸거나 지울 수 없어요.)</p>
+    <div class="cat-list" id="cat-list"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="btn-cat-done" type="button">완료</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 확인 모달 ============ -->
+<div class="modal-backdrop hidden" id="modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+  <div class="modal modal-small">
+    <h2 class="modal-title" id="confirm-title">확인</h2>
+    <p class="confirm-message" id="confirm-message"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="confirm-cancel" type="button">취소</button>
+      <button class="btn btn-danger" id="confirm-ok" type="button">확인</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="backup-file" accept=".json,application/json" class="visually-hidden" tabindex="-1" aria-hidden="true">
+
+<script src="app.js"></script>
+</body>
+</html>
