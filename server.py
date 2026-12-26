@@ -62,8 +62,9 @@ VAULT_KEYS = {"app", "version", "kdf", "iterations", "salt", "cipher", "iv", "ci
 UPDATE_FILES = [
     "index.html", "styles.css", "app.js", "server.py", "version.json",
     "README.md", "Windows_실행.bat", "Mac_실행.command",
+    "bg-denmark.jpg",
 ]
-STATIC_FILES = {"index.html", "styles.css", "app.js", "version.json"}
+STATIC_FILES = {"index.html", "styles.css", "app.js", "version.json", "bg-denmark.jpg"}
 MIME = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -73,7 +74,14 @@ MIME = {
     ".txt": "text/plain; charset=utf-8",
     ".bat": "text/plain; charset=utf-8",
     ".command": "text/plain; charset=utf-8",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
 }
+# 업데이트로 받는 파일 중 이미지(바이너리) 확장자 — 매직 바이트로 진짜 이미지인지 검사해요
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".svg")
 
 try:
     sys.stdout.reconfigure(errors="replace")
@@ -267,16 +275,21 @@ def check_update():
         LAST_CHECK = {"ok": False, "at": now_kst().isoformat(timespec="seconds"), "current": cur, "error": msg, "detail": detail}
         return {"ok": False, "current": cur, "remote": None, "updateAvailable": False, "error": msg, "detail": detail}
     remote = str(meta.get("version") or "").strip() or cur
+    missing = missing_update_files(meta)
+    newer = _parse_ver(remote) > _parse_ver(cur)
     res = {
         "ok": True,
         "current": cur,
         "remote": remote,
-        "updateAvailable": _parse_ver(remote) > _parse_ver(cur),
+        # 새 버전이거나, 같은 버전인데 version.json 이 말하는 파일 중 빠진 것이 있으면 업데이트 가능
+        "updateAvailable": bool(newer or missing),
+        "repair": bool(missing and not newer),
+        "missingFiles": missing,
         "notes": meta.get("notes", ""),
         "updated": meta.get("updated", ""),
     }
     LAST_CHECK = {"ok": True, "at": now_kst().isoformat(timespec="seconds"), "current": cur, "remote": remote,
-                  "updateAvailable": res["updateAvailable"]}
+                  "updateAvailable": res["updateAvailable"], "missingFiles": missing}
     return res
 
 
@@ -288,16 +301,48 @@ def _safe_update_name(name):
     return True
 
 
+def missing_update_files(meta):
+    """version.json 의 files 중 _safe_update_name 을 통과하는데 이 폴더에 없는 파일 목록."""
+    wanted = meta.get("files") if isinstance(meta, dict) and isinstance(meta.get("files"), list) else UPDATE_FILES
+    out = []
+    for fn in wanted:
+        if not _safe_update_name(fn):
+            continue
+        if not os.path.isfile(os.path.join(BASE_DIR, fn)):
+            out.append(fn)
+    return out
+
+
+def _looks_like_image(fn, data):
+    low = fn.lower()
+    if low.endswith((".jpg", ".jpeg")):
+        return data[:3] == b"\xff\xd8\xff"
+    if low.endswith(".png"):
+        return data[:8] == b"\x89PNG\r\n\x1a\n"
+    if low.endswith(".webp"):
+        return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    if low.endswith(".svg"):
+        head = data[:1024].lstrip().lower()
+        return head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in head)
+    return True
+
+
 def apply_update(force=False):
     cur, _ = load_version()
     meta = fetch_remote_version()
     remote = str(meta.get("version") or "").strip() or cur
-    if not force and _parse_ver(remote) <= _parse_ver(cur):
+    missing = missing_update_files(meta)
+    newer = _parse_ver(remote) > _parse_ver(cur)
+    if not force and not newer and not missing:
         return {"ok": True, "updated": False, "version": cur, "remote": remote, "serverRestart": False, "files": []}
     wanted = meta.get("files") if isinstance(meta.get("files"), list) else UPDATE_FILES
-    files = [fn for fn in wanted if _safe_update_name(fn)]
-    if "version.json" not in files:
-        files.append("version.json")
+    if not newer and missing:
+        # 같은 버전인데 빠진 파일만 마저 받기 (예: 구버전 server.py 가 몰라서 건너뛴 배경 이미지)
+        files = list(missing)
+    else:
+        files = [fn for fn in wanted if _safe_update_name(fn)]
+        if "version.json" not in files:
+            files.append("version.json")
     fetched = {}
     ts = int(time.time())
     for fn in files:
@@ -331,8 +376,12 @@ def apply_update(force=False):
                 data.decode("utf-8")
             except Exception as e:  # noqa: BLE001
                 raise RuntimeError("app.js 가 UTF-8 텍스트가 아니에요 — 업데이트를 취소했어요 (%s)" % e)
+        if fn.lower().endswith(IMAGE_EXTS) and not _looks_like_image(fn, data):
+            raise RuntimeError("%s 이(가) 올바른 이미지 파일이 아니에요 — 업데이트를 취소했어요." % fn)
         fetched[fn] = data
-    if "server.py" not in fetched and "app.js" not in fetched and "index.html" not in fetched:
+    if "server.py" not in fetched and "app.js" not in fetched and "index.html" not in fetched and not missing:
+        raise RuntimeError("받을 파일이 없어요. GitHub 저장소에 파일이 올라갔는지 확인해 주세요.")
+    if not fetched:
         raise RuntimeError("받을 파일이 없어요. GitHub 저장소에 파일이 올라갔는지 확인해 주세요.")
     # 검사가 끝난 뒤에만 교체 — data/ 와 *.vault.json 은 교체 목록에 없어서 절대 건드리지 않음
     data_before = os.path.isfile(VAULT_PATH)
@@ -360,6 +409,18 @@ def startup_update_check():
     try:
         res = check_update()
         if res.get("ok") and res.get("updateAvailable"):
+            if res.get("repair"):
+                # 버전은 같은데 빠진 파일만 있을 때(예: 구버전 server.py 가 몰라서 건너뛴 배경 이미지)
+                # 방금 사용자가 누른 업데이트의 나머지이므로 시작하자마자 조용히 마저 받아요.
+                try:
+                    with LOCK:
+                        done = apply_update(force=False)
+                    if done.get("updated"):
+                        print("[업데이트] v%s 파일 중 빠져 있던 %s 을(를) 자동으로 마저 받았어요."
+                              % (done.get("version"), ", ".join(done.get("files") or res.get("missingFiles") or [])))
+                        return
+                except Exception as e:  # noqa: BLE001
+                    print("[업데이트] 빠진 파일 마저 받기 실패: %s" % e)
             print("[업데이트] 새 버전 v%s 가 있어요 (지금 v%s) — 화면 상단 '새 버전 있어요 · 업데이트하기' 배너를 누르면 적용돼요."
                   % (res.get("remote"), res.get("current")))
         elif not res.get("ok"):

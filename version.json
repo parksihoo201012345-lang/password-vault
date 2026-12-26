@@ -1,7 +1,7 @@
 {
-  "version": "1.0.3",
+  "version": "1.1.0",
   "updated": "2026-12-26",
-  "notes": "GitHub 자동 업데이트 저장소를 parksihoo201012345-lang/password-vault로 연결 (기본 카테고리 제거·Windows 실행 수정 포함)",
+  "notes": "🎨 덴마크의 자연풍경(Nordic / Hygge) 테마 — 배경 풍경 이미지(bg-denmark.jpg) 내장, 프로스티드 유리 카드 UI, 세이지 그린·슬레이트 블루·오트밀 팔레트, 사이트명 첫 글자 컬러 뱃지",
   "files": [
     "index.html",
     "styles.css",
@@ -10,6 +10,7 @@
     "version.json",
     "README.md",
     "Windows_실행.bat",
-    "Mac_실행.command"
+    "Mac_실행.command",
+    "bg-denmark.jpg"
   ]
 }

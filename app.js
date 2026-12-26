@@ -694,10 +694,26 @@
   }
 
   function categoryColorClass(name) {
-    if (!name) return 'cat-4';
+    if (!name) return 'cat-7';
     var i = state.categories.indexOf(name);
     if (i < 0) i = 0;
-    return 'cat-' + (i % 4);
+    return 'cat-' + (i % 8);   // v1.1.0: 북유럽 팔레트 8색 순환
+  }
+
+  // v1.1.0: 사이트명 첫 글자 컬러 뱃지 — 북유럽 팔레트 8색을 이름마다 안정적으로 배정
+  var LETTER_PALETTE_SIZE = 8;
+  function letterColorClass(name) {
+    var s = String(name || '').trim();
+    if (!s) return 'lb-0';
+    var sum = 0;
+    for (var i = 0; i < s.length; i++) sum = (sum * 31 + s.charCodeAt(i)) >>> 0;
+    return 'lb-' + (sum % LETTER_PALETTE_SIZE);
+  }
+  function letterOf(name) {
+    var s = String(name || '').trim();
+    if (!s) return '?';
+    var ch = s.charAt(0);
+    return /[a-z]/i.test(ch) ? ch.toUpperCase() : ch;
   }
 
   function renderChips() {
@@ -741,8 +757,14 @@
     var cat = state.categories.indexOf(e.category) !== -1 ? e.category : '';
     var card = el('article', { class: 'card', dataset: { id: e.id } });
 
-    // 상단: 서비스 이름 + 카테고리 배지
+    // 상단: 첫 글자 컬러 뱃지 + 서비스 이름 + 카테고리 배지
     var head = el('div', { class: 'card-head' });
+    head.appendChild(el('span', {
+      class: 'letter-badge ' + letterColorClass(e.name),
+      'aria-hidden': 'true',
+      title: e.name,
+      text: letterOf(e.name)
+    }));
     var titleWrap = el('div', { class: 'card-title-wrap' });
     titleWrap.appendChild(el('h3', { class: 'card-title', text: e.name }));
     if (cat) titleWrap.appendChild(el('span', { class: 'badge ' + categoryColorClass(cat), text: cat }));
@@ -1549,11 +1571,29 @@
      ========================================================= */
   function showUpdateBanner(info) {
     var btn = $('update-banner-btn');
-    var text = '🆕 새 버전 있어요 · 업데이트하기';
-    if (info && info.remote) text += ' (' + (info.current || '') + ' → ' + info.remote + ')';
+    var repair = !!(info && info.repair);
+    var text = repair ? '🧩 새 버전 파일 마저 받기 · 업데이트하기' : '🆕 새 버전 있어요 · 업데이트하기';
+    if (info && info.remote && !(repair && info.current === info.remote)) text += ' (' + (info.current || '') + ' → ' + info.remote + ')';
     btn.textContent = text;
     btn.title = (info && info.notes) ? info.notes : '클릭하면 새 버전을 바로 적용해요';
     $('update-banner').classList.remove('hidden');
+  }
+
+  // v1.1.0: 구버전 서버가 건너뛴 파일(예: 배경 이미지)을 새 서버가 마저 받는 중이면, 끝난 뒤 새로고침
+  var repairPollTimer = null;
+  var repairPollCount = 0;
+  function scheduleRepairReload() {
+    if (repairPollTimer) return;
+    if (repairPollCount >= 6) return;
+    repairPollTimer = setTimeout(function () {
+      repairPollTimer = null;
+      repairPollCount += 1;
+      apiRequest('GET', '/api/update/check').then(function (res) {
+        var d = res.data;
+        if (res.ok && d && d.ok && !d.updateAvailable) { location.reload(); return; }
+        if (res.ok && d && d.ok && d.updateAvailable && d.repair) scheduleRepairReload();
+      }, function () { /* 다음 확인 때 다시 */ });
+    }, 1500);
   }
 
   function hideUpdateBanner() {
@@ -1565,12 +1605,20 @@
       var data = res.data;
       if (res.ok && data && data.ok) {
         state.updateInfo = data;
-        if (data.updateAvailable) showUpdateBanner(data);
-        else hideUpdateBanner();
+        if (data.updateAvailable) {
+          showUpdateBanner(data);
+          if (data.repair) scheduleRepairReload();
+        } else {
+          hideUpdateBanner();
+        }
         if (!silent) {
-          toast(data.updateAvailable
-            ? '새 버전이 있어요! (' + data.current + ' → ' + data.remote + ')'
-            : '지금이 최신 버전이에요 (v' + data.current + ')');
+          if (data.updateAvailable && data.repair) {
+            toast('빠진 파일이 있어요 — 업데이트를 한 번 더 누르면 마저 받아요');
+          } else {
+            toast(data.updateAvailable
+              ? '새 버전이 있어요! (' + data.current + ' → ' + data.remote + ')'
+              : '지금이 최신 버전이에요 (v' + data.current + ')');
+          }
         }
         return data;
       }
