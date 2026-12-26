@@ -1,7 +1,7 @@
 {
-  "version": "1.0.2",
-  "updated": "2026-12-25",
-  "notes": "기본 카테고리 제거(전체 + 직접 추가만 표시), 모든 카테고리 자유 삭제/이름 변경 지원",
+  "version": "1.0.3",
+  "updated": "2026-12-26",
+  "notes": "GitHub 자동 업데이트 저장소를 parksihoo201012345-lang/password-vault로 연결 (기본 카테고리 제거·Windows 실행 수정 포함)",
   "files": [
     "index.html",
     "styles.css",

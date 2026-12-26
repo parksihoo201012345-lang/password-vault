@@ -9,7 +9,7 @@ Python 3 표준 라이브러리만 씁니다. (pip install 필요 없음)
 - 암호화/복호화는 전부 브라우저 Web Crypto(PBKDF2-SHA256 250,000회 + AES-GCM-256)에서만 해요.
   서버는 평문·마스터 비밀번호를 절대 받지 않고, 암호문 blob 만 data/vault.enc.json 에 저장해요.
 - 브라우저 캐시(localStorage)를 지워도 data/vault.enc.json 이 남아 있어요.
-- GitHub(yhmnwkkrjg-lang/password-vault) main 브랜치의 version.json 으로 새 버전을 확인하고,
+- GitHub(parksihoo201012345-lang/password-vault) main 브랜치의 version.json 으로 새 버전을 확인하고,
   화면의 '새 버전 있어요 · 업데이트하기' 배너 / '🔄 업데이트' 버튼으로 한 번에 적용해요.
   업데이트는 허용된 프로그램 파일만 교체하며 data/ 는 절대 건드리지 않고, server.py 문법이 깨졌으면 거부해요.
 """
@@ -39,7 +39,7 @@ VAULT_PREV_PATH = os.path.join(DATA_DIR, "vault.enc.prev.json")
 ERRORS_PATH = os.path.join(DATA_DIR, "errors.log")
 VERSION_PATH = os.path.join(BASE_DIR, "version.json")
 
-REPO = "yhmnwkkrjg-lang/password-vault"
+REPO = "parksihoo201012345-lang/password-vault"
 REPO_BRANCH = "main"
 # 테스트에서는 VAULT_REPO_RAW_BASE 로 로컬 모의 저장소를 가리킬 수 있어요.
 REPO_RAW_BASE = (

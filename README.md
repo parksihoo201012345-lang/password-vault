@@ -22,7 +22,7 @@ Python 3 표준 라이브러리만 쓰고, 따로 설치할 것은 없어요.
 
 ## 자동 업데이트 (GitHub)
 
-- 저장소: `yhmnwkkrjg-lang/password-vault` (`main` 브랜치)
+- 저장소: `parksihoo201012345-lang/password-vault` (`main` 브랜치)
 - 서버가 시작할 때, 그리고 화면을 열 때 GitHub의 `version.json` 을 확인해요.
 - 새 버전이 있으면 화면 위에 **`🆕 새 버전 있어요 · 업데이트하기`** 배너가 뜨고, 상단 **`🔄 업데이트`** 버튼도 원클릭으로 같은 일을 해요.
 - 업데이트는 `index.html, styles.css, app.js, server.py, version.json, README.md, Windows_실행.bat, Mac_실행.command` 만 교체해요. **`data/` 와 `*.vault.json` 은 절대 덮어쓰지 않아요.** `server.py` 문법이 깨졌으면 교체를 거부해요.
